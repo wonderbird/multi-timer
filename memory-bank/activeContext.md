@@ -10,28 +10,32 @@ automatic display sleep enabled.
 
 ## Current Focus
 
-### Widget Tests for `_runExerciseSequence()` 🚧 In Progress (Step 4)
+### Step 6: Foundation Setup ⏳ Next
 
-First widget test written, committed, and green. Remaining checkpoint
-tests still pending.
+Add `flutter_local_notifications` + `timezone` to `pubspec.yaml`, configure
+iOS `Info.plist` and Android `AndroidManifest.xml`, initialize plugin in
+`main()`. No behavior change — additive only.
 
-**Completed this session:**
+Expected commit: `build(deps): add flutter_local_notifications for background timing`
 
-- ✅ Deleted redundant smoke test (`'TimerScreen is rendered'`) — the new
-  test implies it
-- ✅ `setUpAll` with `registerFallbackValue(AssetSource(''))` — required
-  before any `when(...any()...)` on `Source` parameters
-- ✅ First test: verifies first instruction audio plays on Start tap
-  - Uses `captureAny()` + `isA<AssetSource>().having(...)` to assert path
-  - Drains pending timers with `tester.pump(Duration(seconds: 140))` +
-    `tester.pump()` at end of test
+**Step 5 completed (commits b546a64, 575807f):**
 
-**Remaining scenarios for Step 4:**
+- ✅ `_runExerciseSequence()` iterates `TimerSchedule(_sessions).buildEvents()`
+  — delta-based delays: `delayMs = event.offsetMs - previousOffsetMs`
+- ✅ `PlaybackRequestedEvent` dispatched via `event is PlaybackRequestedEvent`
+  (type promotion, no cast)
+- ✅ `ExerciseFinishedEvent` triggers cleanup inline (cancel progress timer,
+  setState idle) — no post-loop cleanup needed
+- ✅ `TimerEvent` hierarchy consolidated: `timer_event.dart`,
+  `playback_requested_event.dart`, `exercise_finished_event.dart` → single
+  `lib/timer_events.dart` with `sealed class TimerEvent`
+- ✅ Dart 3 exhaustiveness checking now active on all switch dispatchers
 
-- After first session delay: gong played (2 total play calls)
-- After full sequence: returns to idle state
+**Key bug caught in Step 5:** `previousOffsetMs` not updated in loop →
+each delay used absolute offset not delta → sequence took ~8× longer than
+140s. Fix: `previousOffsetMs = event.offsetMs` at end of each iteration.
 
-### Up next after Step 4: Notification-based background timing
+### Up next after Step 6: Notification-based background timing
 
 Replacing `Future.delayed()` timer approach with OS-native scheduled
 notifications to maintain accurate timing when screen locks.
@@ -122,7 +126,9 @@ functionality:
   committable steps
 - **Steps 1-2**: ✅ Complete — TimerSchedule extraction and cleanup
 - **Step 3**: ✅ Complete — AudioPlayer injectable, widget test infrastructure
-- **Steps 4-5**: Widget tests for `_runExerciseSequence()` and wiring to `TimerSchedule`
+- **Step 4**: ✅ Complete — Widget tests for `_runExerciseSequence()` (commit 652a03d)
+- **Step 5**: ✅ Complete — Event-driven loop + sealed TimerEvent (commits b546a64, 575807f)
+- **Step 6**: ⏳ Foundation Setup — add flutter_local_notifications
 - **Steps 6-12**: Additive notification infrastructure and validation
   (don't break existing functionality)
 - **Step 13**: Transformation (replace timer with notifications)
@@ -173,53 +179,17 @@ precise timing.
 
 ## Next Immediate Steps
 
-**Step 4 — Complete remaining widget tests for `_runExerciseSequence()`:**
-
-Infrastructure established. Stub pattern and timer-draining pattern are
-proven. Two more scenarios remain:
-
-### Scenario: gong plays after first session delay
-
-```dart
-await tester.tap(find.text('Start'));
-await tester.pump();                                  // instruction plays
-await tester.pump(const Duration(milliseconds: 14330)); // gong plays
-// verify: player.play called twice
-// captured[0].path == 'release/ganzkoerperatmung.mp3'
-// captured[1].path == 'gong.mp3'
-// drain: pump(Duration(seconds: 140 - 14)) + pump()
-```
-
-### Scenario: returns to idle after full sequence
-
-```dart
-await tester.tap(find.text('Start'));
-await tester.pump();
-await tester.pump(const Duration(seconds: 140));
-await tester.pump(); // process final setState
-expect(find.text('Start'), findsOneWidget);
-expect(find.byType(AppBar), findsOneWidget);
-```
-
-`kGongAudioFile` path is `'gong.mp3'` (see `lib/constants.dart`).
-
-**Step 5 — Wire `_runExerciseSequence()` to `TimerSchedule`:**
-
-Replace inline timing loop with iteration over
-`TimerSchedule(sessions).buildEvents()`. Still uses `Future.delayed()`.
-Widget tests from Step 4 serve as regression harness.
-
 **Step 6 — Foundation Setup:**
 
 Add notification infrastructure without changing app behavior:
 
-- Add `flutter_local_notifications` and `timezone` to pubspec.yaml
-- Configure iOS (Info.plist permissions)
-- Configure Android (AndroidManifest.xml)
+- Add `flutter_local_notifications` and `timezone` to `pubspec.yaml`
+- Configure iOS (`Info.plist` — notification permissions)
+- Configure Android (`AndroidManifest.xml`)
 - Initialize notification plugin in `main()`
 
-Expected commit:
-`build(deps): add flutter_local_notifications for background timing`
+Run `flutter test` after to confirm no regressions.
+Expected commit: `build(deps): add flutter_local_notifications for background timing`
 
 ## Blockers
 
